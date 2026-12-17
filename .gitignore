@@ -25,3 +25,7 @@ agent/runs/
 
 # Ignore local-only experiments and standalone apps
 /Scripts/local_experiments/
+
+# Project virtual environment and private notes (change list, reviews)
+.venv/
+.private/
