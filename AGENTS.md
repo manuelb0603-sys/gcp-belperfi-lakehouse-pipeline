@@ -33,7 +33,7 @@ This is the project root for the Belperfi personal-finance lakehouse and report 
 
 - Inspect the relevant implementation and prompt files before editing; keep changes focused and avoid modifying archived runs unless explicitly requested.
 - Do not send email or alter production finance data while validating. Respect `dry_run` in runtime configuration.
-- Use the workspace virtual environment `..\.venv\Scripts\python.exe` (it has the Google Cloud packages; the system Python may not). From the project root in PowerShell, run the tests with `& "..\.venv\Scripts\python.exe" -m unittest discover -s Scripts/tests -t Scripts` and the report with `& "..\.venv\Scripts\python.exe" Scripts\reports\weekly_report.py` (the Windows scheduled task "Personal Finance Weekly Report" runs that script with the venv interpreter and the project root as working directory). Tests import `finance.*`, sibling test modules as `tests.<module>`, and entry scripts as `reports.weekly_report`/`pipeline.generate_mock_cd` (the app is loaded from `apps/finance_app.py` by path). The tests mock BigQuery, Ollama, and SMTP; keep them green. Direct dependencies are pinned in `requirements.txt` (`..\.venv\Scripts\python.exe -m pip install -r requirements.txt`); add new direct imports there.
+- Use the workspace virtual environment `.venv\Scripts\python.exe` (it has the Google Cloud packages; the system Python may not). From the project root in PowerShell, run the tests with `& ".venv\Scripts\python.exe" -m unittest discover -s Scripts/tests -t Scripts` and the report with `& ".venv\Scripts\python.exe" Scripts\reports\weekly_report.py` (the Windows scheduled task "Personal Finance Weekly Report" runs that script with the venv interpreter and the project root as working directory). Tests import `finance.*`, sibling test modules as `tests.<module>`, and entry scripts as `reports.weekly_report`/`pipeline.generate_mock_cd` (the app is loaded from `apps/finance_app.py` by path). The tests mock BigQuery, Ollama, and SMTP; keep them green. Direct dependencies are pinned in `requirements.txt` (`.venv\Scripts\python.exe -m pip install -r requirements.txt`); add new direct imports there.
 - Console output from `finance/` goes through `finance/log.py` (`get_logger(name)`: one handler on the `finance` logger, `[YYYY-MM-DD HH:MM:SS] message`, written to the current `sys.stdout` with a flush and an encoding fallback); `status_log.log_status` and `ProgressRecorder.log` (as a preformatted line) use it. Do not add `print` diagnostics to library modules; CLI output of `run_compare.main`/`replay.main` and the entry scripts stays `print`.
 - Config is read only through `finance/settings.py`: `ReportSettings.from_config(config)` builds a frozen, validated settings object once (limits must be positive integers, `report_mode` known, `memory_schema` safe, `Savings_goal_target` numeric; errors raise `SettingsError`, a `ValueError` naming the key). Defaults live only in `settings.DEFAULTS` (`HarnessLimits` and `model_clients.DEFAULT_TIMEOUT` reference it); the README "Code defaults" table must match it (`test_settings.py` checks). Do not add new `config.get(key, default)` calls; add a field instead. Functions that take `config` accept a dict or `ReportSettings` (`ReportSettings.coerce`). `Gmail_app_credentials` is masked in `repr`; never log settings secrets.
 - `model_roles` is the primary model setup: each role (`author`, `validator`, `eval`, `chat`) names `provider` (`ollama` or `anthropic`, for any role), `model`, and its own `options`/`think` (`think` is sent as Ollama's top-level flag, other keys as request `options`). `validator_model_name` and `ollama_options` are legacy fallbacks read only for roles absent from `model_roles`; `model_server_url` (shared Ollama server) and `model_name` (legacy mode, fact extraction, Q&A app) stay.
@@ -46,3 +46,23 @@ This is the project root for the Belperfi personal-finance lakehouse and report 
 - `Scripts/reports/replay_validator.py` (logic in `finance/replay.py`) replays one run's validator `model_call` (chosen cycle, attempt 1) with the configured validator or a `--role-model PROVIDER:MODEL` override, splitting the traced prompt on `prompts.VALIDATOR_REPORT_MARKER` (keep that marker as the start of the validator's user part); `--current-prompt` swaps in today's `validator.system.md`. Results go to `agent/runs/replays/*.json`; it never modifies run folders. `--dry-run-prompt` makes no call. Tests use fake clients and temp run folders.
 - Whenever config keys, file structure, or the workflow change, update `README.md` (project structure, runtime config knobs, commands) and `config.example.json` in the same change.
 - Never expose credentials, account identifiers, or transaction-level personal details in responses or committed examples.
+
+## LLM feature principles
+- AI proposes, code decides, people own the high-stakes calls, every miss becomes a test.
+- Decisions that can be rules live in pure, tested functions; never in prompts.
+- Every LLM output passes deterministic checks (schema, evidence, forbidden language, length) before use; retry once, then route to a person.
+- One validation function parses raw input; rules read typed values only.
+- LLM steps get evals (evals/*.jsonl); the rules core gets unit tests.
+- Untrusted input + private data + external action never together without a human or hard control.
+- Model IDs and keys come from config/env, never source.
+- For a new LLM feature, follow docs/swe-ai-builder.md phase by phase (skill: /swe-ai-builder).
+
+## System reviews
+For a system or architecture review, follow docs/system-review.md (skill: /system-review). The private folder is
+`.private/` (gitignored): review files go in `.private/reviews/`, and one-offs and parked ideas go in the change list
+`.private/change-list.md`, never in git or agent memory. Real financial figures, merchants and account details stay
+in `.private/`; anything committed uses made-up or neutral examples.
+
+## Starting work
+This is an existing app: for a change to existing code, do a quick review of the area first, then the design
+questions; don't re-run the greenfield interview. Check `.private/change-list.md` for queued and parked items.
