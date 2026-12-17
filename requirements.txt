@@ -1,5 +1,5 @@
-# Direct dependencies of Scripts/ (pinned to the versions in the workspace venv, ..\.venv).
-# Install: ..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+# Direct dependencies of Scripts/ (pinned to the versions in the workspace venv, .venv).
+# Install: .venv\Scripts\python.exe -m pip install -r requirements.txt
 anthropic==1.11.0
 Faker==40.36.0
 google-api-core==2.32.0

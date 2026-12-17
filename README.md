@@ -148,21 +148,21 @@ The upload script reads the configured issuer, removes any listed PII columns, u
    ```bash
    gcloud auth application-default login
    ```
-3. Use the workspace virtual environment one level above the project root (`..\.venv`), which already has the required packages. To install them into a fresh environment, from the project root (`requirements.txt` pins the direct dependencies: pandas, numpy, Google Cloud Storage/BigQuery, requests, gradio, plotly, pydantic, anthropic, and Faker):
+3. Use the project's virtual environment in the project root (`.venv`, gitignored). To install them into a fresh environment, from the project root (`requirements.txt` pins the direct dependencies: pandas, numpy, Google Cloud Storage/BigQuery, requests, gradio, plotly, pydantic, anthropic, and Faker):
    ```powershell
-   ..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 4. Upload files for one issuer (run from the project root; the issuer key comes from `issuers` in config.json):
    ```powershell
-   ..\.venv\Scripts\python.exe Scripts\pipeline\upload_csv.py amex
+   .venv\Scripts\python.exe Scripts\pipeline\upload_csv.py amex
    ```
    You can also specify the config file explicitly (a relative path is resolved from the project root):
    ```powershell
-   ..\.venv\Scripts\python.exe Scripts\pipeline\upload_csv.py --config config.json --issuer amex
+   .venv\Scripts\python.exe Scripts\pipeline\upload_csv.py --config config.json --issuer amex
    ```
 5. Upload files for every issuer defined in config.json:
    ```powershell
-   ..\.venv\Scripts\python.exe Scripts\pipeline\run_all_issuers.py
+   .venv\Scripts\python.exe Scripts\pipeline\run_all_issuers.py
    ```
 
 This workflow is useful for automating local CSV ingestion into GCS while keeping a backup copy of each processed file.
@@ -206,7 +206,7 @@ Use `strict` for small local authors (for example `gemma4:e4b`), which do best w
 `Scripts\reports\compare_runs.py` asks the `eval` model role to compare two or more archived runs (at most 10) and explain the results: which setup did best, why each run passed or failed, slow phases and token-limit hits, whether validator findings look genuine or false positives, author versus validator models, and concrete model, option, and prompt recommendations. From the project root:
 
 ```powershell
-..\.venv\Scripts\python.exe Scripts\reports\compare_runs.py <run_id> <run_id> [...] [--config PATH] [--dry-run-prompt]
+.venv\Scripts\python.exe Scripts\reports\compare_runs.py <run_id> <run_id> [...] [--config PATH] [--dry-run-prompt]
 ```
 
 For each run it gathers a bounded summary (about 60k characters of prompt for five runs): start, end, and duration; the code version (`code_version` commit and dirty flag, or `not recorded` for older runs); author and validator provider/model, the recorded role settings (`author_role`/`validator_role`), and run limits; the run's `guidance` (`not recorded` for older runs, which behaved as strict); status, rounds, tool calls, validation cycles, retries, error counts, and report size; each validation cycle's decision and error findings (category, message, evidence, truncated; repeats collapsed); stall, rebuttal, retry, deadline, and exception events; per-role token counts, call times, and `length` stops from the trace; and a head-and-tail excerpt (about 1,500 characters) of `final_report.txt`. The eval instructions tell the model to compare code versions before attributing outcome differences to the models, since runs on different commits or with uncommitted changes may differ because of code or prompt changes. `--dry-run-prompt` prints the prompt, its size, and (for Claude) a maximum cost estimate without calling the model. The answer is Markdown, converted to escaped HTML with no external resources, and saved as `agent/runs/comparisons/<timestamp>_<n>runs.html` with a `.json` sibling (created time, run IDs, eval provider/model, prompt size, token usage, `done_reason`, estimated cost, and the Markdown); the index is then regenerated. Unknown run IDs, a failed model call, a refusal, or an empty answer print an error, save nothing, and exit non-zero. With an Anthropic eval model the summaries (findings, metrics, and report excerpts) are sent to the Claude API, and the estimated cost (input and output tokens at the prices under Model providers) is printed and saved.
@@ -301,7 +301,7 @@ For a fully local setup, use an Ollama eval model instead, for example `"eval": 
 * **Roles.** `author` writes the report and `validator` reviews it. `eval` writes the run comparisons from `Scripts\reports\compare_runs.py` (see Comparing runs); it is optional and when unset it falls back to the validator's settings. `chat` answers questions in the app's Chat tab (see Finance chat); when unset it uses `model_name` with `ollama_options["chat"]`. `model_roles` is authoritative: a role present there ignores the legacy keys. A role missing from `model_roles` (or the whole key missing) falls back to the legacy keys: `model_name` / `validator_model_name`, `ollama_options[role]`, and `model_server_url`, so older configs keep working unchanged. Roles are resolved once when the config is loaded (`ReportSettings`), so an unknown provider is reported at startup.
 * **Ollama role fields.** `model`, optional `options` and `think` (when neither is given, `ollama_options[role]` applies), optional `base_url` (default `model_server_url`) and `timeout` (default `ollama_timeout`). Requests are identical to before: one prompt, `format` for the validator's JSON schema, `options` and `think` only when set.
 * **Claude role fields.** `model`, optional `max_tokens` (default `16000`, at most `64000`; thinking tokens count toward it), `effort` (`low`/`medium`/`high`/`xhigh`/`max`; omit it for `claude-haiku-4-5`, which does not support effort), `cache_system` (default `true`), `stream` (default automatic: stream when `max_tokens` is above `16000`; `true`/`false` force it), and `thinking` (only `"adaptive"`, sent as `{"type": "adaptive"}`, for models where thinking is off by default). Claude Opus 5.5 and Sonnet 5.5 think adaptively by default and `effort` controls how deeply; thinking cannot be disabled, so `thinking: {"type": "disabled"}`, `budget_tokens`, and sampling parameters (temperature etc.) are never sent, and the thinking display stays at the API default. `ollama_options`, `options`, and `think` do not apply. The validator uses structured output (`output_config.format` with the same JSON schema). A refusal is recorded with `done_reason: "refusal"` and its `stop_details`; a `max_tokens` stop is treated like Ollama's `length`. The SDK is created with `max_retries=1`, and its timeout, connection, 429, and 5xx errors count as model-call failures for the harness's single retry. A 4xx error such as a bad request (for example an invalid model ID) is not retried: it is raised, the run aborts and is archived with a `_failed` suffix, and nothing is sent.
-* **Switching a role to Claude.** Install the SDK into the workspace venv (`..\.venv\Scripts\python.exe -m pip install anthropic`; Ollama-only setups do not need it), set the role to `{"provider": "anthropic", "model": "claude-sonnet-5-5"}`, and provide credentials through the environment: the `ANTHROPIC_API_KEY` environment variable or an `ant auth login` profile. Never put an API key in `config.json`.
+* **Switching a role to Claude.** Install the SDK into the workspace venv (`.venv\Scripts\python.exe -m pip install anthropic`; Ollama-only setups do not need it), set the role to `{"provider": "anthropic", "model": "claude-sonnet-5-5"}`, and provide credentials through the environment: the `ANTHROPIC_API_KEY` environment variable or an `ant auth login` profile. Never put an API key in `config.json`.
 * **Models and cost** (per million tokens, input / output): `claude-opus-5-5` $4 / $20, `claude-sonnet-5-5` $2 / $10, `claude-haiku-4-5` $1 / $5, `claude-fable-5-1` $10 / $50, `claude-opus-5` $5 / $25, `claude-sonnet-5` $2 / $10. Cache reads cost 0.1x and cache writes 1.25x the input price. The one price table is `Scripts/finance/pricing.py`; a Claude model missing from it is priced at the Fable rate for budgeting, never as free.
 * **Streaming.** The SDK refuses non-streaming requests that could run longer than 10 minutes (about 21k `max_tokens`), so roles above `16000` `max_tokens` stream automatically (`messages.stream`, final message only); the reply, `usage`, `done_reason`, and refusal handling are the same as without streaming and the trace records `streamed` in the response metadata. The role timeout still bounds the whole call: the SDK applies it per network read and the client also checks the total time between stream events, raising a timeout the harness retries once like any other. Read errors and `overloaded_error`/`api_error` events in the middle of a stream count as model-call failures too.
 * **Prompt caching.** For Claude, the stable instruction text goes in a cached system block and only the per-call content is the user message: the author's base prompt (context, objective, snapshot, checklist, tools, protocol) is the system part and the tool evidence, revision request, and retries are the user part; for the validator, `validator.system.md` is the system part and the report, snapshot, evidence, and prior review are the user part. Repeated author rounds within a run therefore read the base prompt from the cache. Ollama still receives exactly the same single concatenated prompt as before, and the trace's `prompt` field always records that full text. Trace `model_response` events from Claude include `usage` (`input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`) so cache hits are visible; `run_started`, `model_call`, `progress.json`, and `metrics.json` record the provider and model per role.
@@ -325,10 +325,10 @@ The spend ledger `agent/runs/cost_ledger.jsonl` (`anthropic_cost_ledger_path`, r
 `Scripts\reports\replay_validator.py` (logic in `finance/replay.py`) replays one archived validator call against another model, to compare verdicts, consistency, tokens, and cost without rerunning the author. It reads the run's `trace.jsonl`, takes the first validator `model_call` of the chosen cycle (default the last; format retries are skipped), and splits the traced prompt on `VALIDATE THIS REPORT:` into the validator instructions (system, cached for Claude) and the cycle's report, snapshot, evidence, and prior review (user). `--current-prompt` swaps today's `agent/prompts/validator.system.md` in as the system part (plus today's guided addendum when the replayed run was guided). The call uses the configured validator role (`model_roles.validator`) unless the flags override it for this replay only: `--role-model PROVIDER:MODEL` (for example `anthropic:claude-haiku-4-5` or `ollama:gemma4:12b`), `--effort low|medium|high` (Claude), `--think true|false` (Ollama's flag; for Claude `true` requests adaptive thinking and `false` is rejected), and `--max-tokens N` (Claude `max_tokens`, Ollama `num_predict`). From the project root:
 
 ```powershell
-..\.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T133631_gemma4_e4b --role-model anthropic:claude-haiku-4-5
-..\.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --role-model anthropic:claude-sonnet-5-5 --effort low
-..\.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --cycle 2 --role-model anthropic:claude-opus-5-5 --effort high --max-tokens 32000 --current-prompt --repeat 3
-..\.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --role-model anthropic:claude-opus-5-5 --dry-run-prompt
+.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T133631_gemma4_e4b --role-model anthropic:claude-haiku-4-5
+.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --role-model anthropic:claude-sonnet-5-5 --effort low
+.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --cycle 2 --role-model anthropic:claude-opus-5-5 --effort high --max-tokens 32000 --current-prompt --repeat 3
+.venv\Scripts\python.exe Scripts\reports\replay_validator.py 20261005T105834_gemma4_e4b --role-model anthropic:claude-opus-5-5 --dry-run-prompt
 ```
 
 Each call prints the decision (and the decision the run recorded for that cycle), every audit gate status, the error findings (category, message, truncated evidence), tokens in/out with cache reads and writes, seconds, `done_reason`, and for Claude the estimated cost (prices above; cache reads at 0.1x and cache writes at 1.25x the input price). `--repeat K` runs the same call K times and prints a pass/fail tally to check consistency. Every result, including failed calls, is saved as `agent/runs/replays/<timestamp>_<run_id>_<model>.json` (with `_r<n>` for repeats); the run index skips that folder as a run and lists the replays. `--dry-run-prompt` prints the system/user sizes and the worst-case cost (the budget guard's estimate: characters / 3.5 input tokens at the list price plus `max_tokens` of output, times K) without a call. A refusal, malformed or non-schema JSON, or a failed model call prints a clear message and exits `1`; an unknown run or cycle, or invalid flags, exit `2` without a call. With a Claude model the report, snapshot, and evidence in the prompt are sent to the Claude API.
@@ -357,7 +357,7 @@ The **Chat** tab of the finance app (`Scripts/apps/finance_app.py`) answers free
 Run the app from the project root (it serves on `http://127.0.0.1:7860` only; there is no public share link):
 
 ```powershell
-& "..\.venv\Scripts\python.exe" Scripts\apps\finance_app.py
+& ".venv\Scripts\python.exe" Scripts\apps\finance_app.py
 ```
 
 The **Monthly report** tab is the original month report and Q&A. In the **Chat** tab, type a question or click an example. The example chips are generated from the data profile when the page loads (and on **Refresh data**), so they only use dimensions and dates the data supports, for example:
@@ -418,7 +418,7 @@ Data layer details:
 * `data.load_transactions(settings, start=None, client=None)` runs one parameterized query on `gold.fact_transactions` (default: the last 24 months) and caches the frame for `chat_data_cache_seconds`; `data.refresh()` clears it (and the cached catalog and profile). `build_catalog(frame)` lists the date range, issuers, categories with their groups, the top 30 merchants, and the metric definitions. `data.load_chat_data(settings)` returns `ChatData(frame, catalog, profile)`, building the catalog and profile once per load; the app uses it for every chat turn and the example chips.
 * Metrics mirror `gold.fact_monthly_spending` exactly (Sale, Return, and Adjustment rows only, so card payments are excluded): `net_spend` (net_real_expense), `gross_spend`, `refunds`, `transaction_count`, `avg_transaction`, and `share_of_total`.
 * Merchants are normalized from card descriptors (store numbers, phone numbers, states, `SQ *`/`TST*` prefixes, Amazon variants; payments become `Card Payment` and statement credits `Card Credit`) with optional `merchant_aliases`, and URL/markup characters are stripped.
-* Charts use plotly (`..\.venv\Scripts\python.exe -m pip install plotly`); every label is HTML-escaped.
+* Charts use plotly (`.venv\Scripts\python.exe -m pip install plotly`); every label is HTML-escaped.
 
 The tests (`Scripts/tests/test_chat_*.py`) use a fixture frame, a fake BigQuery client, and a scripted fake chat client; they never call BigQuery or a model. `test_chat_profile.py` uses two generated fixtures from `chat_test_fixtures.py`: sparse merchants shaped like the mock gold data (531 nearly unique merchants, data ending 2026-08-19, today 2026-10-06) and realistic repeating merchants.
 
@@ -481,25 +481,25 @@ The SQLite database and SQL scratch files are excluded from Git. Delete the loca
 
 5. **Run the report with the workspace virtual environment** (it has the Google Cloud packages; the system Python may not). From the project root:
    ```powershell
-   ..\.venv\Scripts\python.exe Scripts\reports\weekly_report.py
+   .venv\Scripts\python.exe Scripts\reports\weekly_report.py
    ```
    Watch a live run with `Get-Content agent\runs\<run_id>\progress.log -Wait`. Keep `dry_run: true` until reports pass validation consistently.
 
    The interactive month report and Q&A app uses the same report service (it never sends email or archives runs in `agent/runs`; its Claude calls, if any, are recorded in the cost ledger and count toward the daily cap) and serves on `http://127.0.0.1:7860`:
    ```powershell
-   & "..\.venv\Scripts\python.exe" Scripts\apps\finance_app.py
+   & ".venv\Scripts\python.exe" Scripts\apps\finance_app.py
    ```
 
 6. **Run the tests** with the same environment (they mock BigQuery, Ollama, the Anthropic SDK, and SMTP, never make paid API calls, and write only to temporary folders):
    ```powershell
-   ..\.venv\Scripts\python.exe -m unittest discover -s Scripts/tests -t Scripts
+   .venv\Scripts\python.exe -m unittest discover -s Scripts/tests -t Scripts
    ```
 
 7. **Schedule automatic weekly runs:**
 
    On Windows: Task Scheduler → Create Basic Task (trigger = Weekly) → Action = Start a program. Set **Program** to the venv interpreter (`<path>\Lakehouse\.venv\Scripts\python.exe`), **Arguments** to the quoted full path of `Scripts\reports\weekly_report.py`, and **Start in** to the project root. A task that uses the system Python fails with `ModuleNotFoundError: No module named 'google'`.
 
-   On Linux/macOS: use the virtual environment's interpreter in the crontab entry and run from the project root, for example `0 9 * * 1 cd /path/to/gcp-belperfi-lakehouse-pipeline && ../.venv/bin/python Scripts/reports/weekly_report.py`.
+   On Linux/macOS: use the virtual environment's interpreter in the crontab entry and run from the project root, for example `0 9 * * 1 cd /path/to/gcp-belperfi-lakehouse-pipeline && .venv/bin/python Scripts/reports/weekly_report.py`.
 
 ### Report Features
 * ✅ Monthly snapshot with spending trends & category analysis  
