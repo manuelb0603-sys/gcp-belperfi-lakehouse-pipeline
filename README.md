@@ -222,7 +222,7 @@ For each run it gathers a bounded summary (about 60k characters of prompt for fi
 
 #### Runtime config knobs
 
-The live project configuration is read from `config.json` (not `config.example.json`). Every key the report code reads is loaded once into a frozen `ReportSettings` (`Scripts/finance/settings.py`, `ReportSettings.from_config(config)`), which applies the defaults below and validates the values: a bad value stops the run with an error that names the key (for example a non-positive limit, an unknown `report_mode`, a `memory_schema` with other than letters, digits, and underscores, or a non-numeric `Savings_goal_target`). The email workflow prints it as `Failed to load config: ...` and stops. `ReportSettings` keeps `Gmail_app_credentials` as a plain field but masks it in its printed form. The agent mode adds a few important runtime controls that keep the report process bounded, inspectable, and safe:
+The live project configuration is read from `config.json` (not `config.example.json`). Every key the report code reads is loaded once into a frozen `ReportSettings` (`Scripts/finance/settings.py`, `ReportSettings.from_config(config)`), which applies the defaults below and validates the values: a bad value stops the run with an error that names the key (for example a non-positive limit, an unknown `report_mode`, a `memory_schema` with other than letters, digits, and underscores, or a non-numeric `Savings_goal_target`). The email workflow prints it as `Failed to load config: ...` and stops. `ReportSettings` keeps `Gmail_app_credentials` as a plain field but masks it in its printed form. Leave it empty: the Gmail app password belongs in Windows Credential Manager (generic credential, address `belperfi-finance`, user name `gmail_app_password`), which `finance/credentials.py` reads only when an email is sent; a value in config.json still works but is plain text on disk. The agent mode adds a few important runtime controls that keep the report process bounded, inspectable, and safe:
 
 * `report_mode`: set to `"agent"` to use the structured author/validator flow. `"legacy"` (the default when the key is omitted) keeps the original one-shot report generation flow. Other values are rejected (case is ignored).
 * `guidance`: `"strict"` (default) or `"guided"`; how tightly agent mode prescribes the report's wording and structure (see Guidance modes). `model_roles.author.guidance` overrides it for the author (it is not accepted on other roles). Other values are rejected (case is ignored).
@@ -485,7 +485,7 @@ The SQLite database and SQL scratch files are excluded from Git. Delete the loca
    ```json  
    {
      "email_sender": "sender@gmail.com",  // Your Gmail address with app password set
-     "Gmail_app_credentials": "your_16_char_password_here", 
+     "Gmail_app_credentials": "", 
      "email_listings": ["subscriber1@gmail.com", "subscriber2@gmail.com"] 
    }
    ```
