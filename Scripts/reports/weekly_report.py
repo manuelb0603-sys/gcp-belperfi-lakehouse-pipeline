@@ -14,6 +14,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])  # Scripts/, so `import 
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from finance.credentials import gmail_app_password
 from finance import report_runner  # noqa: E402
 from finance.email_delivery import build_email_message, send_email
 from finance.legacy_report import (  # noqa: F401  (re-exported)
@@ -77,7 +78,7 @@ def run_weekly_report(config_path: Path | None = None) -> None:
     receivers = settings.email_listings
     sender = settings.email_sender
     receiver_header = ", ".join(receivers)
-    password = settings.gmail_app_credentials
+    password = gmail_app_password(settings.gmail_app_credentials)
     project_name = settings.project_name
     ollama_url = settings.model_server_url
     model_name = settings.model_name
@@ -90,8 +91,9 @@ def run_weekly_report(config_path: Path | None = None) -> None:
     if not receivers:
         print("No email recipients configured in email_listings.")
         return
-    if not sender or not password:
-        print("Email sender or credentials are missing.")
+    if not sender or (not password and not settings.dry_run):
+        print("Email sender or Gmail app password is missing. Store the password in Windows Credential Manager "
+              "(generic credential: address belperfi-finance, user name gmail_app_password).")
         return
     if not project_name:
         print("project_name is missing from config.")
