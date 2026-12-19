@@ -15,6 +15,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from finance import report_runner  # noqa: E402
+from finance import gmail_oauth  # noqa: E402
 from finance.email_delivery import build_email_message, send_email
 from finance.legacy_report import (  # noqa: F401  (re-exported)
     FAILED_REPORT_TEXT,
@@ -45,7 +46,6 @@ def run_agent_weekly_report(
     sender: str,
     receivers: list[str],
     receiver_header: str,
-    password: str,
     project_name: str,
     ollama_url: str,
     model_name: str,
@@ -54,7 +54,7 @@ def run_agent_weekly_report(
     """Agent-mode run (finance.report_runner) archived under RUN_ARCHIVE_ROOT and sent with send_email."""
     report_runner.run_agent_weekly_report(
         config, results, memory_module, sender, receivers, receiver_header,
-        password, project_name, ollama_url, model_name, memory_schema,
+        project_name, ollama_url, model_name, memory_schema,
         archive_root=RUN_ARCHIVE_ROOT, send=send_email,
     )
 
@@ -77,7 +77,6 @@ def run_weekly_report(config_path: Path | None = None) -> None:
     receivers = settings.email_listings
     sender = settings.email_sender
     receiver_header = ", ".join(receivers)
-    password = settings.gmail_app_credentials
     project_name = settings.project_name
     ollama_url = settings.model_server_url
     model_name = settings.model_name
@@ -90,8 +89,12 @@ def run_weekly_report(config_path: Path | None = None) -> None:
     if not receivers:
         print("No email recipients configured in email_listings.")
         return
-    if not sender or not password:
-        print("Email sender or credentials are missing.")
+    if not sender:
+        print("email_sender is missing from config.")
+        return
+    if not settings.dry_run and not gmail_oauth.has_sign_in():
+        # Checked before any model call so a missing sign-in doesn't spend a report run.
+        print(f"Gmail sign-in is missing, so the report would not send. To sign in, {gmail_oauth.SIGN_IN_HINT}")
         return
     if not project_name:
         print("project_name is missing from config.")
@@ -107,7 +110,7 @@ def run_weekly_report(config_path: Path | None = None) -> None:
         # the email run to the legacy rolling days_back window.
         run_agent_weekly_report(
             settings, [], memory_module, sender, receivers, receiver_header,
-            password, project_name, ollama_url, model_name, memory_schema,
+            project_name, ollama_url, model_name, memory_schema,
         )
         return
 
@@ -144,7 +147,7 @@ def run_weekly_report(config_path: Path | None = None) -> None:
 
     try:
         log_status(f"Sending email to {len(receivers)} recipients")
-        send_email(sender, receivers, password, msg_root)
+        send_email(sender, receivers, msg_root)
         log_status("Email sent successfully")
     except Exception as exc:
         print(f"Failed to send email: {exc}")

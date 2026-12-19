@@ -177,7 +177,7 @@ class RunMetadataTests(unittest.TestCase):
                 patch.object(weekly, "send_email") as send_email,
                 quiet(io.StringIO()),
             ):
-                weekly.run_agent_weekly_report(config, [], None, "s", ["r"], "r", "pw", "project", "http://host:11434", "gemma4:e4b", "memory")
+                weekly.run_agent_weekly_report(config, [], None, "s", ["r"], "r", "project", "http://host:11434", "gemma4:e4b", "memory")
             send_email.assert_not_called()
             run_dir = next(path for path in Path(temp_dir).iterdir() if path.is_dir())
             manifest = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))

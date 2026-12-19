@@ -83,7 +83,6 @@ def run_agent_weekly_report(
     sender: str,
     receivers: list[str],
     receiver_header: str,
-    password: str,
     project_name: str,
     ollama_url: str,
     model_name: str,
@@ -198,7 +197,7 @@ def run_agent_weekly_report(
 
     msg_root = build_email_message(sender, receiver_header, result.report_html, plain_text=result.plain_text)
     try:
-        send(sender, receivers, password, msg_root)
+        send(sender, receivers, msg_root)
     except Exception as exc:
         result.trace.add(
             "exception",

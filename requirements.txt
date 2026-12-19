@@ -3,9 +3,11 @@
 anthropic==1.11.0
 Faker==40.36.0
 google-api-core==2.32.0
+google-auth-oauthlib==1.6.0
 google-cloud-bigquery==3.42.3
 google-cloud-storage==3.13.0
 gradio==6.29.0
+keyring==25.7.0
 mcp==2.3.0
 numpy==2.5.1
 pandas==3.0.3
