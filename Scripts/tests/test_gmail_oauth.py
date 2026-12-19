@@ -93,6 +93,25 @@ class SignInTests(unittest.TestCase):
         flow.assert_not_called()
         self.assertIn("gmail_signin.py", str(raised.exception))
 
+    def test_scheduled_run_leaves_a_client_file_alone(self):
+        self.client_file.write_text("{not json", encoding="utf-8")
+        with FakeStore().patch(), self.assertRaises(gmail_oauth.GmailAuthError) as raised:
+            gmail_oauth.load_credentials(interactive=False, client_file=self.client_file)
+        self.assertIn("sign-in needed", str(raised.exception))
+        self.assertTrue(self.client_file.exists())
+
+    def test_sign_in_without_a_refresh_token_is_refused_not_stored(self):
+        self.client_file.write_text(CLIENT, encoding="utf-8")
+        store = FakeStore()
+        fake_creds = mock.Mock()
+        fake_creds.to_json.return_value = json.dumps({"token": "t", "client_id": "c", "client_secret": "s"})
+        with store.patch(), mock.patch("google_auth_oauthlib.flow.InstalledAppFlow") as flow:
+            flow.from_client_config.return_value.run_local_server.return_value = fake_creds
+            with self.assertRaises(gmail_oauth.GmailAuthError):
+                gmail_oauth.load_credentials(interactive=True, client_file=self.client_file)
+            flow.from_client_config.return_value.run_local_server.assert_called_once_with(port=0, prompt="consent")
+        self.assertIsNone(store.stored("gmail_token"))
+
     def test_has_sign_in_needs_a_complete_token(self):
         store = FakeStore()
         with store.patch():

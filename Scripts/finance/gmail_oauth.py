@@ -93,7 +93,7 @@ def load_credentials(*, interactive: bool = False, client_file: Path = CLIENT_FI
 
     if not credentials.available():
         raise GmailAuthError("No credential store is available (install keyring; on Windows it uses Credential Manager)")
-    client = _client_config(client_file) if interactive or client_file.exists() else None
+    client = _client_config(client_file) if interactive else None  # scheduled runs never touch the client file
     info = _stored_token()
     creds = Credentials.from_authorized_user_info(info, list(SCOPES)) if info else None
     if creds is not None and not creds.valid and creds.refresh_token:
@@ -107,8 +107,13 @@ def load_credentials(*, interactive: bool = False, client_file: Path = CLIENT_FI
             raise GmailAuthError(f"Gmail sign-in needed: {SIGN_IN_HINT}")
         from google_auth_oauthlib.flow import InstalledAppFlow
 
-        creds = InstalledAppFlow.from_client_config(client or _client_config(client_file), list(SCOPES)).run_local_server(port=0)
-        credentials.put(TOKEN_NAME, token_to_store(creds.to_json()))
+        # prompt=consent makes Google return a refresh token even if an earlier grant is still active.
+        creds = InstalledAppFlow.from_client_config(client, list(SCOPES)).run_local_server(port=0, prompt="consent")
+        stored = token_to_store(creds.to_json())
+        if "refresh_token" not in json.loads(stored):
+            raise GmailAuthError("Google returned no refresh token, so the sign-in can't be kept. Remove the app's "
+                                 "access at myaccount.google.com/permissions, then sign in again.")
+        credentials.put(TOKEN_NAME, stored)
     return creds
 
 

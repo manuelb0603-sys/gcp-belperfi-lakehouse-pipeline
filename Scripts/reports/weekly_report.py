@@ -15,7 +15,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from finance import report_runner  # noqa: E402
-from finance import gmail_oauth
+from finance import gmail_oauth  # noqa: E402
 from finance.email_delivery import build_email_message, send_email
 from finance.legacy_report import (  # noqa: F401  (re-exported)
     FAILED_REPORT_TEXT,
