@@ -33,7 +33,7 @@ from .settings import PROJECT_ROOT, ReportSettings, load_config
 DEFAULT_RUNS_ROOT = PROJECT_ROOT / "agent" / "runs"
 DEFAULT_PROMPT_DIR = PROJECT_ROOT / "agent" / "prompts"
 VALIDATOR_SYSTEM_FILE = "validator.system.md"
-PROVIDERS = ("ollama", "anthropic")
+PROVIDERS = ("ollama", "anthropic", "claude_code")
 EVIDENCE_PREVIEW_CHARS = 200
 RAW_EXCERPT_CHARS = 600
 FORMAT_RETRY_TEXT = "\n\nFORMAT RETRY:"
@@ -161,7 +161,7 @@ def _parse_role_model(value: str) -> tuple[str, str]:
     provider, sep, model = value.partition(":")
     provider = provider.strip().lower()
     if not sep or provider not in PROVIDERS or not model.strip():
-        raise ReplayError(f"--role-model must be PROVIDER:MODEL with provider ollama or anthropic, got {value!r}")
+        raise ReplayError(f"--role-model must be PROVIDER:MODEL with provider ollama, anthropic or claude_code, got {value!r}")
     return provider, model.strip()
 
 
