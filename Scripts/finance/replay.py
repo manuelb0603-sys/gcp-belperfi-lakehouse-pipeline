@@ -33,7 +33,7 @@ from .settings import PROJECT_ROOT, ReportSettings, load_config
 DEFAULT_RUNS_ROOT = PROJECT_ROOT / "agent" / "runs"
 DEFAULT_PROMPT_DIR = PROJECT_ROOT / "agent" / "prompts"
 VALIDATOR_SYSTEM_FILE = "validator.system.md"
-PROVIDERS = ("ollama", "anthropic")
+PROVIDERS = ("ollama", "anthropic", "claude_code")
 EVIDENCE_PREVIEW_CHARS = 200
 RAW_EXCERPT_CHARS = 600
 FORMAT_RETRY_TEXT = "\n\nFORMAT RETRY:"
@@ -161,7 +161,7 @@ def _parse_role_model(value: str) -> tuple[str, str]:
     provider, sep, model = value.partition(":")
     provider = provider.strip().lower()
     if not sep or provider not in PROVIDERS or not model.strip():
-        raise ReplayError(f"--role-model must be PROVIDER:MODEL with provider ollama or anthropic, got {value!r}")
+        raise ReplayError(f"--role-model must be PROVIDER:MODEL with provider ollama, anthropic or claude_code, got {value!r}")
     return provider, model.strip()
 
 
@@ -196,6 +196,8 @@ def replay_role(
         if provider != "anthropic":
             raise ReplayError("--effort applies only to anthropic models")
         entry["effort"] = effort
+    if provider == "claude_code" and (think is not None or max_tokens is not None):
+        raise ReplayError("--think and --max-tokens don't apply to claude_code models")
     if think is not None:
         if provider == "anthropic":
             if not think:
@@ -370,8 +372,8 @@ def replay_validator(
         f"with {provider}:{model}; system {len(parts.system):,} chars"
         f"{' (current validator.system.md)' if current_prompt else ''}, user {len(parts.user):,} chars."
     )
-    if provider == "anthropic":
-        echo("Note: the report, snapshot, and evidence in this prompt are sent to the Claude API.")
+    if provider in ("anthropic", "claude_code"):
+        echo("Note: the report, snapshot, and evidence in this prompt are sent to Anthropic (Claude).")
     folder = Path(runs_root) / REPLAYS_DIR
     results: list[dict[str, Any]] = []
     for index in range(1, repeat + 1):

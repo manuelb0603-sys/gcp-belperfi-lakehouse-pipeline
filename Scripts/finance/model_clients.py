@@ -18,6 +18,11 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -32,6 +37,7 @@ from .settings import DEFAULTS, GUIDANCE_MODES
 logger = get_logger(__name__)
 
 MODEL_ROLES = ("author", "validator", "eval", "chat")
+CLAUDE_CODE_ROLES = ("validator", "eval")  # text-only roles; claude -p runs without tools
 DEFAULT_TIMEOUT = DEFAULTS["ollama_timeout"]
 DEFAULT_ANTHROPIC_MAX_TOKENS = 16000
 # Upper bound accepted for model_roles.<role>.max_tokens (thinking tokens count toward it).
@@ -705,6 +711,91 @@ class AnthropicClient:
         return _anthropic_chat(self, messages, system, tools, json_schema, timeout)
 
 
+class ClaudeCodeClient:
+    """Headless Claude Code (``claude -p``) for text-only roles (validator, eval): no API key, no tools.
+
+    Calls bill the owner's Claude subscription: ANTHROPIC_API_KEY is removed from the child environment
+    so an old or expired key can't take precedence over the claude.ai sign-in. ``--tools ""`` gives the
+    model no tools, ``--strict-mcp-config`` loads no MCP servers, ``--no-session-persistence`` keeps no
+    transcript, ``--setting-sources ""`` and ``--disable-slash-commands`` keep the owner's user-level
+    CLAUDE.md, memory, hooks, plugins and skills out, and the process runs in the temp folder so no project
+    CLAUDE.md enters the prompt. ``claude`` must resolve to the native executable (a .cmd shim would mangle the
+    multi-line system prompt).
+    With a JSON schema the reply is Claude Code's structured output (re-serialized as JSON text);
+    without one it is the plain result text. ``total_cost_usd`` is kept as notional metadata only:
+    subscription calls are not billed per call, so no BudgetGuard or cost-ledger entry applies.
+
+    Failures map to the harness's retry rules: a timeout raises TimeoutError, a usage limit or a
+    failed launch raises ConnectionError (retried once, then the run ends with a fail decision), and
+    a reply without text raises EmptyModelResponse. Same pattern as Job Application Copilot.
+    """
+
+    provider = "claude_code"
+    _LIMIT = re.compile(r"(usage|session|weekly|rate) limit|limit reached|hit your .*limit", re.IGNORECASE)
+
+    def __init__(self, model: str, default_timeout: float = DEFAULT_TIMEOUT, executable: str | None = None,
+                 runner: Any = None) -> None:
+        self.model = model
+        self.default_timeout = default_timeout
+        self.executable = executable
+        self._run = runner or subprocess.run
+
+    def command(self, system: str | None, json_schema: Any) -> list[str]:
+        """The claude -p arguments for one call (exposed for tests)."""
+        executable = self.executable or shutil.which("claude")
+        if not executable:
+            raise ConnectionError("the claude command (Claude Code) is not installed or not on PATH")
+        # --setting-sources "" loads no user/project settings, so the owner's global CLAUDE.md, memory, hooks and
+        # plugins never reach the validator; --disable-slash-commands drops skills. (--bare would also do this but
+        # accepts only an API key, not the subscription sign-in.)
+        command = [executable, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+                   "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--model", self.model]
+        if system:
+            command += ["--system-prompt", system]
+        if isinstance(json_schema, dict):
+            command += ["--json-schema", json.dumps(json_schema)]
+        return command
+
+    def generate(self, prompt: str, *, system: str | None = None, json_schema: dict[str, Any] | str | None = None,
+                 timeout: float | None = None, **_ignored: Any) -> ModelReply:
+        limit = timeout if timeout is not None else self.default_timeout
+        env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+        try:
+            completed = self._run(self.command(system, json_schema), input=prompt, capture_output=True, text=True,
+                                  encoding="utf-8", timeout=limit, env=env, cwd=tempfile.gettempdir())
+        except subprocess.TimeoutExpired:
+            raise TimeoutError(f"claude -p timed out after {limit:g} s") from None
+        try:
+            result = json.loads(completed.stdout)
+            if not isinstance(result, dict):
+                raise ValueError("not a JSON object")
+        except (TypeError, ValueError):
+            detail = (completed.stderr or completed.stdout or "").strip()[:200]
+            raise ConnectionError(f"claude -p failed (exit {completed.returncode}): {detail}") from None
+        text_result = str(result.get("result") or "")
+        if result.get("is_error"):
+            if self._LIMIT.search(text_result):
+                raise ConnectionError(f"Claude usage limit: {text_result[:200]}")
+            raise ConnectionError(f"claude -p reported an error ({result.get('subtype') or 'no subtype'}): {text_result[:200]}")
+        structured = result.get("structured_output")
+        text = json.dumps(structured) if isinstance(json_schema, dict) and structured is not None else text_result
+        if not text.strip():
+            raise EmptyModelResponse("claude -p returned no text")
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        prompt_tokens = usage.get("input_tokens")
+        if isinstance(prompt_tokens, int):  # cached prompt tokens are reported apart from input_tokens
+            prompt_tokens += sum(v for k in ("cache_creation_input_tokens", "cache_read_input_tokens")
+                                 if isinstance(v := usage.get(k), int))
+        cost = result.get("total_cost_usd")
+        return ModelReply(
+            text, done_reason="stop", provider=self.provider, model=self.model,
+            eval_count=usage.get("output_tokens"), prompt_eval_count=prompt_tokens, usage=usage,
+            metadata={"billing": "subscription",
+                      "notional_cost_usd": float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None,
+                      "duration_ms": result.get("duration_ms")},
+        )
+
+
 def _anthropic_blocks_from_message(message: dict[str, Any], model: str) -> list[dict[str, Any]]:
     """Assistant content blocks: the provider's own blocks when they came from this model, else rebuilt."""
     stored = message.get("provider_content")
@@ -944,8 +1035,12 @@ def resolve_model_role(config: Any, role: str) -> dict[str, Any]:
                 f"model_roles.{role}.thinking must be 'adaptive' or omitted (Claude thinking cannot be disabled), got {thinking!r}"
             )
         resolved["thinking"] = thinking
+    elif provider == "claude_code":
+        if role not in CLAUDE_CODE_ROLES:
+            raise ValueError(f"model_roles.{role}.provider 'claude_code' is only for {', '.join(CLAUDE_CODE_ROLES)} "
+                             "(the author and chat need tool calling)")
     else:
-        raise ValueError(f"Unsupported provider {provider!r} for model role {role!r} (use 'ollama' or 'anthropic')")
+        raise ValueError(f"Unsupported provider {provider!r} for model role {role!r} (use 'ollama', 'anthropic' or 'claude_code')")
     if guidance is not None:
         resolved["guidance"] = guidance
     return resolved
@@ -982,6 +1077,8 @@ def build_model_client(
             budget_guard=budget_guard or guard_from_settings(config, run_id),
             role=role,
         )
+    if spec["provider"] == "claude_code":
+        return ClaudeCodeClient(spec["model"], default_timeout=spec["timeout"])
     if not spec.get("base_url"):
         raise ValueError(f"Role {role!r} uses Ollama but model_server_url is not configured")
     return OllamaClient(
