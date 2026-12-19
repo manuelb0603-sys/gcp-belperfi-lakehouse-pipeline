@@ -62,6 +62,11 @@ class ClaudeCodeClientTests(unittest.TestCase):
         self.assertEqual(out.metadata["billing"], "subscription")
         self.assertAlmostEqual(out.metadata["notional_cost_usd"], 0.0123)
 
+    def test_prompt_tokens_include_cached_tokens(self):
+        usage = {"input_tokens": 10, "cache_creation_input_tokens": 9000, "cache_read_input_tokens": 500, "output_tokens": 7}
+        out = self.client(FakeRunner(reply(result="ok", usage=usage))).generate("x")
+        self.assertEqual((out.prompt_eval_count, out.eval_count), (9510, 7))
+
     def test_without_a_schema_the_plain_result_is_returned(self):
         runner = FakeRunner(reply(result="plain answer"))
         self.assertEqual(self.client(runner).generate("q"), "plain answer")

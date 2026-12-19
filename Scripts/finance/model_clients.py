@@ -774,10 +774,14 @@ class ClaudeCodeClient:
         if not text.strip():
             raise EmptyModelResponse("claude -p returned no text")
         usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        prompt_tokens = usage.get("input_tokens")
+        if isinstance(prompt_tokens, int):  # cached prompt tokens are reported apart from input_tokens
+            prompt_tokens += sum(v for k in ("cache_creation_input_tokens", "cache_read_input_tokens")
+                                 if isinstance(v := usage.get(k), int))
         cost = result.get("total_cost_usd")
         return ModelReply(
             text, done_reason="stop", provider=self.provider, model=self.model,
-            eval_count=usage.get("output_tokens"), prompt_eval_count=usage.get("input_tokens"), usage=usage,
+            eval_count=usage.get("output_tokens"), prompt_eval_count=prompt_tokens, usage=usage,
             metadata={"billing": "subscription",
                       "notional_cost_usd": float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None,
                       "duration_ms": result.get("duration_ms")},
