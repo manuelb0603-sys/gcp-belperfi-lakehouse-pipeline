@@ -196,6 +196,8 @@ def replay_role(
         if provider != "anthropic":
             raise ReplayError("--effort applies only to anthropic models")
         entry["effort"] = effort
+    if provider == "claude_code" and (think is not None or max_tokens is not None):
+        raise ReplayError("--think and --max-tokens don't apply to claude_code models")
     if think is not None:
         if provider == "anthropic":
             if not think:
@@ -370,8 +372,8 @@ def replay_validator(
         f"with {provider}:{model}; system {len(parts.system):,} chars"
         f"{' (current validator.system.md)' if current_prompt else ''}, user {len(parts.user):,} chars."
     )
-    if provider == "anthropic":
-        echo("Note: the report, snapshot, and evidence in this prompt are sent to the Claude API.")
+    if provider in ("anthropic", "claude_code"):
+        echo("Note: the report, snapshot, and evidence in this prompt are sent to Anthropic (Claude).")
     folder = Path(runs_root) / REPLAYS_DIR
     results: list[dict[str, Any]] = []
     for index in range(1, repeat + 1):

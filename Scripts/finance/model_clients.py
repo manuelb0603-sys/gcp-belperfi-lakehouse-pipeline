@@ -717,7 +717,10 @@ class ClaudeCodeClient:
     Calls bill the owner's Claude subscription: ANTHROPIC_API_KEY is removed from the child environment
     so an old or expired key can't take precedence over the claude.ai sign-in. ``--tools ""`` gives the
     model no tools, ``--strict-mcp-config`` loads no MCP servers, ``--no-session-persistence`` keeps no
-    transcript, and the process runs in the temp folder so no project CLAUDE.md enters the prompt.
+    transcript, ``--setting-sources ""`` and ``--disable-slash-commands`` keep the owner's user-level
+    CLAUDE.md, memory, hooks, plugins and skills out, and the process runs in the temp folder so no project
+    CLAUDE.md enters the prompt. ``claude`` must resolve to the native executable (a .cmd shim would mangle the
+    multi-line system prompt).
     With a JSON schema the reply is Claude Code's structured output (re-serialized as JSON text);
     without one it is the plain result text. ``total_cost_usd`` is kept as notional metadata only:
     subscription calls are not billed per call, so no BudgetGuard or cost-ledger entry applies.
@@ -742,8 +745,11 @@ class ClaudeCodeClient:
         executable = self.executable or shutil.which("claude")
         if not executable:
             raise ConnectionError("the claude command (Claude Code) is not installed or not on PATH")
+        # --setting-sources "" loads no user/project settings, so the owner's global CLAUDE.md, memory, hooks and
+        # plugins never reach the validator; --disable-slash-commands drops skills. (--bare would also do this but
+        # accepts only an API key, not the subscription sign-in.)
         command = [executable, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
-                   "--strict-mcp-config", "--model", self.model]
+                   "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--model", self.model]
         if system:
             command += ["--system-prompt", system]
         if isinstance(json_schema, dict):
@@ -761,6 +767,8 @@ class ClaudeCodeClient:
             raise TimeoutError(f"claude -p timed out after {limit:g} s") from None
         try:
             result = json.loads(completed.stdout)
+            if not isinstance(result, dict):
+                raise ValueError("not a JSON object")
         except (TypeError, ValueError):
             detail = (completed.stderr or completed.stdout or "").strip()[:200]
             raise ConnectionError(f"claude -p failed (exit {completed.returncode}): {detail}") from None
@@ -768,7 +776,7 @@ class ClaudeCodeClient:
         if result.get("is_error"):
             if self._LIMIT.search(text_result):
                 raise ConnectionError(f"Claude usage limit: {text_result[:200]}")
-            raise ConnectionError(f"claude -p reported an error: {text_result[:200]}")
+            raise ConnectionError(f"claude -p reported an error ({result.get('subtype') or 'no subtype'}): {text_result[:200]}")
         structured = result.get("structured_output")
         text = json.dumps(structured) if isinstance(json_schema, dict) and structured is not None else text_result
         if not text.strip():

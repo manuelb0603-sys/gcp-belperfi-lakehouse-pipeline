@@ -40,8 +40,10 @@ class ClaudeCodeClientTests(unittest.TestCase):
         command, kwargs = runner.calls[0]
         self.assertEqual(command[:2], ["claude", "-p"])
         self.assertEqual(command[command.index("--tools") + 1], "")
-        for flag in ("--strict-mcp-config", "--no-session-persistence"):
+        for flag in ("--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"):
             self.assertIn(flag, command)
+        self.assertEqual(command[command.index("--setting-sources") + 1], "")  # no user CLAUDE.md, memory or hooks
+        self.assertNotIn("--bare", command)  # --bare can't use the subscription sign-in
         self.assertEqual(command[command.index("--model") + 1], "claude-haiku-4-5")
         self.assertEqual(command[command.index("--system-prompt") + 1], "you validate")
         self.assertEqual(json.loads(command[command.index("--json-schema") + 1]), SCHEMA)
@@ -80,6 +82,11 @@ class ClaudeCodeClientTests(unittest.TestCase):
         with self.assertRaises(ConnectionError) as limit:
             self.client(FakeRunner(reply(is_error=True, result="You've hit your session limit · resets 7pm"))).generate("x")
         self.assertIn("usage limit", str(limit.exception))
+        with self.assertRaises(ConnectionError) as subtype:
+            self.client(FakeRunner(reply(is_error=True, subtype="error_max_structured_output_retries"))).generate("x")
+        self.assertIn("error_max_structured_output_retries", str(subtype.exception))
+        with self.assertRaises(ConnectionError):
+            self.client(FakeRunner("[1, 2]")).generate("x")
         with self.assertRaises(EmptyModelResponse):
             self.client(FakeRunner(reply(result="  "))).generate("x")
 

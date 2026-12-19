@@ -752,8 +752,8 @@ def main(argv: list[str] | None = None, *, client: ModelClient | None = None, ru
             print("No model call was made.")
             return 0
         settings = ReportSettings.from_config(load_config(_resolve_config_path(args.config)))
-        if settings.role("eval")["provider"] == "anthropic":
-            print("Note: run summaries (findings, metrics, report excerpts) are sent to the Claude API.")
+        if settings.role("eval")["provider"] in ("anthropic", "claude_code"):
+            print("Note: run summaries (findings, metrics, report excerpts) are sent to Anthropic (Claude).")
         output = compare_runs([folder.name for folder in folders], config=settings, runs_root=root, client=client)
     except CompareError as exc:
         print(f"Error: {exc}", file=sys.stderr)
