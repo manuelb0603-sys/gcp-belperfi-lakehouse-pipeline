@@ -119,12 +119,11 @@ class TestParsing(unittest.TestCase):
         example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         self.assertEqual((example["notable_change_pct"], example["notable_change_usd"]), (50, 250))
 
-    def test_repr_masks_credentials_and_hides_raw_config(self):
+    def test_legacy_app_password_key_is_ignored_and_never_printed(self):
         s = ReportSettings.from_config({"Gmail_app_credentials": "abcd efgh ijkl mnop", "email_sender": "s@x"})
-        self.assertEqual(s.gmail_app_credentials, "abcd efgh ijkl mnop")
+        self.assertFalse(hasattr(s, "gmail_app_credentials"))
         for text in (repr(s), str(s)):
             self.assertNotIn("abcd efgh", text)
-            self.assertIn("gmail_app_credentials='***'", text)
             self.assertNotRegex(text, r"\braw=")
 
     def test_settings_are_frozen(self):

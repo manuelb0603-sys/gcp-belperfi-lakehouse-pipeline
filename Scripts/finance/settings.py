@@ -266,7 +266,6 @@ class ReportSettings:
     # Email
     email_sender: str | None
     email_listings: list[str]
-    gmail_app_credentials: str | None
     # Finance app (Scripts/apps/finance_app.py)
     qa_report_context_chunks: int
     qa_long_fact_limit: int
@@ -389,7 +388,6 @@ class ReportSettings:
             category_goals=category_goals,
             email_sender=_optional_text(config.get("email_sender")),
             email_listings=[str(item) for item in listings],
-            gmail_app_credentials=_optional_text(config.get("Gmail_app_credentials")),
             qa_report_context_chunks=_int("qa_report_context_chunks", _get(config, "qa_report_context_chunks"), minimum=1),
             qa_long_fact_limit=_int("qa_long_fact_limit", _get(config, "qa_long_fact_limit"), minimum=1),
             chat_data_cache_seconds=_int("chat_data_cache_seconds", _get(config, "chat_data_cache_seconds"), minimum=0),
@@ -461,8 +459,6 @@ class ReportSettings:
             if item.name == "raw":
                 continue
             value = getattr(self, item.name)
-            if item.name == "gmail_app_credentials" and value:
-                value = "***"
             parts.append(f"{item.name}={value!r}")
         return f"ReportSettings({', '.join(parts)})"
 

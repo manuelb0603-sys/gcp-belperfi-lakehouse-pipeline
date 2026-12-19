@@ -175,7 +175,7 @@ class TestEmailRunDirectories(unittest.TestCase):
             redirect_stdout(io.StringIO()),
         ):
             weekly.run_agent_weekly_report(
-                {"dry_run": True}, [], None, "s", ["r"], "r", "pw", "project", "url", "model:tag", "memory"
+                {"dry_run": True}, [], None, "s", ["r"], "r", "project", "url", "model:tag", "memory"
             )
         send_email.assert_not_called()
         return sorted(path for path in Path(temp_dir).iterdir() if path.is_dir())

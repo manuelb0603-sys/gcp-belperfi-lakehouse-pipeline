@@ -48,7 +48,7 @@ This pipeline implements a multi-layer Lakehouse medallion architecture designed
 │   │   │   ├── session.py         # ChatSession: turns, rolling summary, last spec, history truncation
 │   │   │   └── engine.py          # run_turn: model/tool loop, limits, narrative number guard, UI events
 │   │   ├── budget.py              # Claude spend backstop: cost ledger, BudgetGuard (daily/run caps)
-│   │   ├── email_delivery.py      # Weekly email: build_email_message (HTML + plain part) and send_email (Gmail SMTP)
+│   │   ├── email_delivery.py      # Weekly email: build_email_message (HTML + plain part) and send_email (Gmail API, send-only OAuth via `gmail_oauth.py`)
 │   │   ├── html_text.py           # Shared html_to_text (report plain text, history excerpts, Q&A)
 │   │   ├── legacy_report.py       # Legacy report mode: BigQuery summary, data payload, one Ollama prompt, query_ollama
 │   │   ├── memory.py              # MemoryStore: SQLite short-term history and long-term facts (open_memory)
@@ -222,7 +222,7 @@ For each run it gathers a bounded summary (about 60k characters of prompt for fi
 
 #### Runtime config knobs
 
-The live project configuration is read from `config.json` (not `config.example.json`). Every key the report code reads is loaded once into a frozen `ReportSettings` (`Scripts/finance/settings.py`, `ReportSettings.from_config(config)`), which applies the defaults below and validates the values: a bad value stops the run with an error that names the key (for example a non-positive limit, an unknown `report_mode`, a `memory_schema` with other than letters, digits, and underscores, or a non-numeric `Savings_goal_target`). The email workflow prints it as `Failed to load config: ...` and stops. `ReportSettings` keeps `Gmail_app_credentials` as a plain field but masks it in its printed form. The agent mode adds a few important runtime controls that keep the report process bounded, inspectable, and safe:
+The live project configuration is read from `config.json` (not `config.example.json`). Every key the report code reads is loaded once into a frozen `ReportSettings` (`Scripts/finance/settings.py`, `ReportSettings.from_config(config)`), which applies the defaults below and validates the values: a bad value stops the run with an error that names the key (for example a non-positive limit, an unknown `report_mode`, a `memory_schema` with other than letters, digits, and underscores, or a non-numeric `Savings_goal_target`). The email workflow prints it as `Failed to load config: ...` and stops. No secret is read from `config.json`: the Gmail sign-in lives in Windows Credential Manager (`finance/credentials.py`, `finance/gmail_oauth.py`), and a leftover `Gmail_app_credentials` key is ignored. The agent mode adds a few important runtime controls that keep the report process bounded, inspectable, and safe:
 
 * `report_mode`: set to `"agent"` to use the structured author/validator flow. `"legacy"` (the default when the key is omitted) keeps the original one-shot report generation flow. Other values are rejected (case is ignored).
 * `guidance`: `"strict"` (default) or `"guided"`; how tightly agent mode prescribes the report's wording and structure (see Guidance modes). `model_roles.author.guidance` overrides it for the author (it is not accepted on other roles). Other values are rejected (case is ignored).
@@ -253,7 +253,7 @@ The live project configuration is read from `config.json` (not `config.example.j
 * `chat_history_turns`: how many recent chat turns are sent to the chat model verbatim; older turns are folded into a rolling summary (default `6`).
 * `chat_max_tool_rounds`: tool-call rounds the chat model may use for one question before it must answer (default `3`).
 * `chat_turn_seconds`: time limit for answering one chat question, in seconds (default `120`).
-* `project_name`, `email_sender`, `email_listings`, `Gmail_app_credentials`: GCP project and email delivery settings (see Setup Instructions).
+* `project_name`, `email_sender`, `email_listings`: GCP project and email delivery settings (see Setup Instructions). The Gmail sign-in is not in config (see step 3).
 
 Optional keys not in `config.example.json`: `fact_model_name` (model for extracting long-term facts after a sent report; defaults to `model_name`), and `qa_report_context_chunks` / `qa_long_fact_limit` (context sizes for the finance app (`Scripts/apps/finance_app.py`); default 5 each, capped at 8 and 10). If `model_server_url` or `model_name` is missing, the finance app (`Scripts/apps/finance_app.py`) falls back to `http://localhost:11434/api/generate` and `gemma4:e4b`.
 
@@ -478,14 +478,16 @@ The SQLite database and SQL scratch files are excluded from Git. Delete the loca
    * Pull the author, validator, and embedding models, for example `ollama pull gemma4:e4b`, `ollama pull gemma4:12b`, and `ollama pull nomic-embed-text` (the validator's `"think": false` is set in its `model_roles` entry)
    * Optional: to run a role on Claude instead, see Model providers above
 
-3. **Set up Gmail App Password:** 
-   * Generate an app-specific password for your sending email in Google Account settings (2FA required on sender account). Do NOT use your main password!  
+3. **Set up Gmail sending (send-only OAuth, no app password):**
+   * In the project's Google Cloud console: enable the **Gmail API**; on the Google Auth Platform set the audience to External, add the `.../auth/gmail.send` scope only, and **publish the app (In production)** so the sign-in doesn't expire every 7 days (personal use: Google shows an "unverified app" warning once).
+   * Create an OAuth client of type **Desktop app** and save its JSON as `.private\gmail_client_secret.json` (gitignored).
+   * Sign in once: `.venv\Scripts\python.exe Scripts\tools\gmail_signin.py --test-send`. The client and the sign-in move into Windows Credential Manager (`belperfi-finance/gmail_client_secret`, `belperfi-finance/gmail_token`; the token keeps only the refresh token), the JSON file is deleted, and a test email goes to `email_sender`.
+   * The scheduled report never opens a browser: with email on (`dry_run` false) and no stored sign-in, it stops before generating and says how to sign in. The scope can send as you but can't read mail.
 
 4. **Configure recipients** via the `email_listings` array:
    ```json  
    {
-     "email_sender": "sender@gmail.com",  // Your Gmail address with app password set
-     "Gmail_app_credentials": "your_16_char_password_here", 
+     "email_sender": "sender@gmail.com",  // The Gmail address you sign in with in step 3
      "email_listings": ["subscriber1@gmail.com", "subscriber2@gmail.com"] 
    }
    ```
@@ -501,7 +503,7 @@ The SQLite database and SQL scratch files are excluded from Git. Delete the loca
    & "..\.venv\Scripts\python.exe" Scripts\apps\finance_app.py
    ```
 
-6. **Run the tests** with the same environment (they mock BigQuery, Ollama, the Anthropic SDK, and SMTP, never make paid API calls, and write only to temporary folders):
+6. **Run the tests** with the same environment (they mock BigQuery, Ollama, the Anthropic SDK, and Gmail sending, never make paid API calls, and write only to temporary folders):
    ```powershell
    ..\.venv\Scripts\python.exe -m unittest discover -s Scripts/tests -t Scripts
    ```

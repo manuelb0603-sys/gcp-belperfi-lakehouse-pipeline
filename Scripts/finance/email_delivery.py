@@ -1,8 +1,7 @@
-"""Weekly report email: the multipart message and its Gmail SMTP delivery."""
+"""Weekly report email: the multipart message and its delivery through the Gmail API (send-only OAuth)."""
 
 from __future__ import annotations
 
-import smtplib
 from datetime import date
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -38,8 +37,10 @@ def build_email_message(sender: str, receiver_header: str, report_text: str, pla
     return msg_root
 
 
-def send_email(sender: str, receivers: list[str], password: str, msg_root: MIMEMultipart) -> None:
-    """Deliver the final report via the configured Gmail account."""
-    with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
-        server.login(sender, password)
-        server.sendmail(sender, receivers, msg_root.as_string())
+def send_email(sender: str, receivers: list[str], msg_root: MIMEMultipart) -> None:
+    """Deliver the final report from the signed-in Gmail account (finance.gmail_oauth; no password).
+
+    Gmail sends to the message's To header, which build_email_message sets from the receivers."""
+    from .gmail_oauth import send_message
+
+    send_message(msg_root)

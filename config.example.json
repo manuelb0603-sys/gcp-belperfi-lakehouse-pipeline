@@ -40,7 +40,6 @@
   "chat_max_tool_rounds": 3,
   "chat_turn_seconds": 120,
   "project_name": "your-gcp-project-id",
-  "Gmail_app_credentials": "your_16_char_app_password",
   "email_listings": ["you@example.com"],
   "email_sender": "you@example.com",
   "issuers": {

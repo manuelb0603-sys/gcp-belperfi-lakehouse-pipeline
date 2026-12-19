@@ -408,7 +408,7 @@ class TestReportAndEmailRun(LedgerTestCase):
             patch.object(weekly, "send_email") as send_email,
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            weekly.run_agent_weekly_report(self.config(), [], None, "s", ["r"], "r", "pw", "project", "http://h", "m", "memory")
+            weekly.run_agent_weekly_report(self.config(), [], None, "s", ["r"], "r", "project", "http://h", "m", "memory")
         send_email.assert_not_called()
         self.assertIn("Report was not sent: Claude daily budget reached", out.getvalue())
         run_dir = next(path for path in runs.iterdir() if path.is_dir())

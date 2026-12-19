@@ -91,7 +91,7 @@ class TestAgentRunFailureArchive(unittest.TestCase):
             patch.object(weekly, "send_email") as send_email,
         ):
             weekly.run_agent_weekly_report(
-                {}, [], None, "s", ["r"], "r", "pw", "project", "url", "model:tag", "memory"
+                {}, [], None, "s", ["r"], "r", "project", "url", "model:tag", "memory"
             )
 
         send_email.assert_not_called()
